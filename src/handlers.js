@@ -6,7 +6,17 @@ const { syncSchedule } = require('./notifications');
 
 function handleText(bot) {
     return async (ctx) => {
-        logger.info('MSG структура: ', { ctx });
+        logger.info('Получено событие message', {
+            update_id: ctx.update?.update_id,
+            userId: ctx.from?.id,
+            chatId: ctx.chat?.id,
+            messageId: ctx.message?.message_id,
+            hasContact: !!ctx.message?.contact,
+            messageText: ctx.message?.text,
+            messageType: ctx.message?.type
+        });
+        
+        logger.debug('MSG структура: ', { ctx });
         // В v2: ctx.message содержит само сообщение
         const message = ctx.message;
         if (!message) return;
@@ -15,44 +25,77 @@ function handleText(bot) {
         
         // Обработка контакта (приходит внутри message)
         if (message.contact) {
-            const contact = message.contact;
-            const phoneNumber = contact.phone_number;
-            
-            if (!userId) return;
-
-            // Проверяем, ждём ли мы контакт для подключения уведомлений
-            const waitingForNotify = !getPhone(userId);
-            
-            if (contact.user_id === userId) {
-                savePhone(userId, phoneNumber);
-                logger.info('Получен и сохранен номер телефона', {
-                    user_id: userId,
-                    phone: phoneNumber
+            try {
+                logger.info('Получен контакт', {
+                    userId: ctx.from?.id,
+                    chatId: ctx.chat?.id,
+                    contact: message.contact,
+                    messageType: message.type
                 });
 
-                // Если это новый пользователь через /notify — включаем уведомления
-                if (waitingForNotify) {
-                    setNotify(userId, true);
-                    syncSchedule(bot, [userId]).catch(e => logger.error('Ошибка syncSchedule при handleContact', {
-                        error: e,
-                        user_id: userId
-                    }));
-                    await bot.api.sendMessage({
-                        chat_id: ctx.chat.id,
-                        text: `Спасибо! Ваш номер ${phoneNumber} сохранен. Уведомления включены!`,
-                        reply_markup: {
-                            remove_keyboard: true
-                        }
+                const contact = message.contact;
+                const phoneNumber = contact.phone_number;
+                
+                if (!userId) {
+                    logger.warn('userId не определен в контакте', { ctx: ctx.from });
+                    return;
+                }
+
+                // Проверяем, ждём ли мы контакт для подключения уведомлений
+                const waitingForNotify = !getPhone(userId);
+                logger.info('Проверка контакта', {
+                    contact_user_id: contact.user_id,
+                    ctx_user_id: userId,
+                    waitingForNotify,
+                    existingPhone: getPhone(userId)
+                });
+                
+                if (contact.user_id === userId || !contact.user_id) {
+                    logger.info('Контакт принят (user_id совпал или отсутствует), сохраняем номер');
+                    savePhone(userId, phoneNumber);
+                    logger.info('Получен и сохранен номер телефона', {
+                        user_id: userId,
+                        phone: phoneNumber
                     });
+
+                    // Если это новый пользователь через /notify — включаем уведомления
+                    if (waitingForNotify) {
+                        setNotify(userId, true);
+                        logger.info('Включаем уведомления для нового пользователя', { userId });
+                        syncSchedule(bot, [userId]).catch(e => logger.error('Ошибка syncSchedule при handleContact', {
+                            error: e,
+                            user_id: userId
+                        }));
+                        logger.info('Отправляем сообщение о сохранении номера с уведомлениями', { chatId: ctx.chat.id });
+                        await bot.api.sendMessage({
+                            chat_id: ctx.chat.id,
+                            text: `Спасибо! Ваш номер ${phoneNumber} сохранен. Уведомления включены!`,
+                            reply_markup: {
+                                remove_keyboard: true
+                            }
+                        });
+                    } else {
+                        logger.info('Отправляем сообщение о сохранении номера', { chatId: ctx.chat.id });
+                        await bot.api.sendMessage({
+                            chat_id: ctx.chat.id,
+                            text: `Спасибо! Ваш номер ${phoneNumber} сохранен`,
+                            reply_markup: {
+                                remove_keyboard: true
+                            }
+                        });
+                    }
                 } else {
-                    await bot.api.sendMessage({
-                        chat_id: ctx.chat.id,
-                        text: `Спасибо! Ваш номер ${phoneNumber} сохранен`,
-                        reply_markup: {
-                            remove_keyboard: true
-                        }
+                    logger.warn('Контакт отклонен: contact.user_id не совпал с ctx.from.id', {
+                        contact_user_id: contact.user_id,
+                        ctx_user_id: userId
                     });
                 }
+            } catch (error) {
+                logger.error('Ошибка при обработке контакта', {
+                    error: error.message,
+                    stack: error.stack,
+                    userId: ctx.from?.id
+                });
             }
             return;
         }

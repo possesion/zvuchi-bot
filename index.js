@@ -22,8 +22,32 @@ bot.catch((err, ctx) => {
     });
 });
 
+// Логируем ВСЕ входящие сообщения для отладки
+bot.on('message', (msg) => {
+    logger.info('Получено message event', {
+        message_id: msg.message_id,
+        from_id: msg.from?.id,
+        chat_id: msg.chat?.id,
+        has_contact: !!msg.contact,
+        contact: msg.contact ? { user_id: msg.contact.user_id, phone: msg.contact.phone_number } : undefined,
+        text: msg.text,
+        type: msg.type
+    });
+});
+
 // Регистрируем обработчик сообщений (включает контакты и текст)
-bot.on('message', handleText(bot));
+bot.on('message', async (msg) => {
+    try {
+        await handleText(bot)(msg);
+    } catch (error) {
+        logger.error('Ошибка в handleText', {
+            error: error.message,
+            stack: error.stack,
+            message_id: msg.message_id,
+            user_id: msg.from?.id
+        });
+    }
+});
 
 // Запускаем синхронизацию расписания каждый день в 00:00 и 13:00 по московскому времени
 // 00:00 MSK = 21:00 UTC (предыдущего дня)

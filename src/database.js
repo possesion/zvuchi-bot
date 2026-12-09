@@ -49,16 +49,24 @@ function initializeScheduleColumns() {
 initializeScheduleColumns();
 
 function savePhone(userId, phone) {
+    logger.info('savePhone вызвана', { userId, phone });
     const formattedPhone = phone.replace(/\D/g, '');
+    logger.info('Форматированный номер', { userId, formattedPhone });
+    
     // Проверяем есть ли пользователь и совпадает ли номер
     const existing = db.prepare('SELECT phone_number FROM users WHERE user_id = ?').get(userId);
+    logger.info('Существующий пользователь', { userId, existing });
+    
     if (existing && existing.phone_number === formattedPhone) {
         // Номер не изменился — не делаем UPDATE чтобы не сбросить notify
+        logger.info('Номер не изменился, пропускаем');
         return;
     }
     // Вставляем нового или обновляем номер
     const stmt = db.prepare('INSERT INTO users (user_id, phone_number) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET phone_number = excluded.phone_number');
+    logger.info('Выполняем INSERT/UPDATE', { userId, formattedPhone });
     stmt.run(userId, formattedPhone);
+    logger.info('Номер сохранен в БД', { userId, formattedPhone });
 }
 
 function getPhone(userId) {
