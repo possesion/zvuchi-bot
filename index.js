@@ -22,18 +22,18 @@ bot.catch((err, ctx) => {
     });
 });
 
-// Логируем ВСЕ входящие сообщения для отладки
-bot.on('message', (msg) => {
-    logger.info('Получено message event', {
-        message_id: msg.message_id,
-        from_id: msg.from?.id,
-        chat_id: msg.chat?.id,
-        has_contact: !!msg.contact,
-        contact: msg.contact ? { user_id: msg.contact.user_id, phone: msg.contact.phone_number } : undefined,
-        text: msg.text,
-        type: msg.type
-    });
-});
+// Логируем ВСЕ входящие сообщения для отладки. Перебивает второй обработчик
+// bot.on('message', (msg) => {
+//     logger.info('Получено message event', {
+//         message_id: msg.message_id,
+//         from_id: msg.from?.id,
+//         chat_id: msg.chat?.id,
+//         has_contact: !!msg.contact,
+//         contact: msg.contact ? { user_id: msg.contact.user_id, phone: msg.contact.phone_number } : undefined,
+//         text: msg.text,
+//         type: msg.type
+//     });
+// });
 
 // Регистрируем обработчик сообщений (включает контакты и текст)
 bot.on('message', async (msg) => {
